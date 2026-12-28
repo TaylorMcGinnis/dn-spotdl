@@ -357,6 +357,8 @@ def _build_zotify_cmd(url: str, output_dir: str) -> list[str]:
         cmd.extend(["--download-format", DOWNLOAD_FORMAT])
     if ZOTIFY_CONFIG_DIR:
         cmd.extend(["--config-location", ZOTIFY_CONFIG_DIR])
+        cmd.extend(["--creds", ZOTIFY_CONFIG_DIR])
+        cmd.extend(["--api-creds", ZOTIFY_CONFIG_DIR])
     cmd.extend(["--bulk-wait-time", BULK_WAIT_TIME])
     cmd.extend(["--download-rate-limiter", DOWNLOAD_RATE_LIMIT])
     cmd.extend(["--print-downloads", "False", "--print-errors", "True"])
