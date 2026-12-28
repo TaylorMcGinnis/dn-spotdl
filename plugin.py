@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 try:
     from droppedneedle_plugin import (
@@ -23,6 +24,13 @@ class Spotdl:
         return (self.ctx.settings.get("sidecar_url") or "http://spotdl-sidecar:5000").rstrip("/")
 
     @property
+    def _downloads_dir(self) -> Path:
+        val = self.ctx.settings.get("downloads_dir", "").strip()
+        if val:
+            return Path(val)
+        return self.ctx.data_dir / "downloads"
+
+    @property
     def client_name(self) -> str:
         return "plugin:spotdl"
 
@@ -32,7 +40,7 @@ class Spotdl:
 
     @property
     def downloads_folder(self) -> str:
-        return self.ctx.settings.get("downloads_dir") or "/downloads/spotdl"
+        return str(self._downloads_dir)
 
     def is_configured(self) -> bool:
         return bool(self.ctx.settings.get("sidecar_url"))
@@ -143,10 +151,13 @@ class Spotdl:
         data = resp.json()
         task_id = data["task_id"]
 
-        return TaskHandle(job_name=f"spotdl-{task_id}", nzo_id=task_id)
+        return TaskHandle(
+            job_name=f"spotdl-{task_id}",
+            plugin_token=task_id,
+        )
 
     async def get_status(self, handle: TaskHandle) -> DownloadTaskStatus:
-        task_id = handle.nzo_id
+        task_id = handle.plugin_token
         resp = await self.ctx.http.get(f"{self._base_url}/status/{task_id}")
         data = resp.json()
         status = data.get("status", "failed")
@@ -157,21 +168,37 @@ class Spotdl:
         return DownloadTaskStatus(status=status)
 
     async def inspect_materialization(self, handle: TaskHandle) -> DownloadMaterialization:
-        task_id = handle.nzo_id
+        task_id = handle.plugin_token
         resp = await self.ctx.http.get(f"{self._base_url}/files/{task_id}")
         data = resp.json()
-        return DownloadMaterialization(file_paths=data.get("files", []))
+
+        raw_files = data.get("files", [])
+        existing = [f for f in raw_files if Path(f).is_file()]
+        job_dir = self._downloads_dir / task_id
+
+        if not existing:
+            return DownloadMaterialization(
+                state="missing",
+                workspace_path=str(job_dir),
+                file_paths=[],
+            )
+
+        return DownloadMaterialization(
+            state="completed",
+            workspace_path=str(job_dir),
+            file_paths=existing,
+        )
 
     async def list_completed_files(self, handle: TaskHandle) -> list[str]:
         mat = await self.inspect_materialization(handle)
         return mat.file_paths
 
     async def discard_client_artifacts(self, handle: TaskHandle) -> None:
-        task_id = handle.nzo_id
+        task_id = handle.plugin_token
         await self.ctx.http.delete(f"{self._base_url}/cleanup/{task_id}")
 
     async def abort(self, handle: TaskHandle) -> None:
-        task_id = handle.nzo_id
+        task_id = handle.plugin_token
         await self.ctx.http.delete(f"{self._base_url}/download/{task_id}")
 
     async def get_file_path(
