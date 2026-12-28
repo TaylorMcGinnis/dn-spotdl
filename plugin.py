@@ -14,9 +14,13 @@ except ImportError:
     pass
 
 
+import sys
+
 class Spotdl:
     def __init__(self, ctx):
         self.ctx = ctx
+        print(f"[spotdl] downloads_folder setting = {ctx.settings.get('downloads_folder')!r}", file=sys.stderr)
+        print(f"[spotdl] all settings = {dict(ctx.settings)}", file=sys.stderr)
 
     @property
     def _base_url(self) -> str:
