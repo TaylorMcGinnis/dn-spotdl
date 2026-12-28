@@ -9,6 +9,8 @@ services:
       - ZOTIFY_CONFIG_DIR=/data/zotify-config
       - DOWNLOAD_QUALITY=${DOWNLOAD_QUALITY:-very_high}
       - DOWNLOAD_FORMAT=${DOWNLOAD_FORMAT:-copy}
+      - BULK_WAIT_TIME=${BULK_WAIT_TIME:-30}
+      - DOWNLOAD_RATE_LIMIT=${DOWNLOAD_RATE_LIMIT:-160000}
     volumes:
       - zotify-downloads:/data/downloads
       - zotify-config:/data/zotify-config

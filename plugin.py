@@ -146,7 +146,9 @@ class Zotify:
         resp = await self.ctx.http.get(f"{self._base_url}/status/{task_id}")
         data = json.loads(resp.body)
         status = data.get("status", "failed")
-        if status not in ("queued", "downloading", "completed", "failed"):
+        if status == "queued":
+            status = "downloading"
+        elif status not in ("downloading", "completed", "failed"):
             status = "failed"
         return DownloadTaskStatus(status=status)
 

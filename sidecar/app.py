@@ -22,6 +22,7 @@ _token: str | None = None
 _token_expires: float = 0
 _tasks: dict[str, dict] = {}
 _procs: dict[str, asyncio.subprocess.Process] = {}
+_download_queue: asyncio.Queue | None = None
 
 
 # ── Models ───────────────────────────────────────────────────────────
@@ -63,6 +64,48 @@ SPOTIFY_CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
 ZOTIFY_CONFIG_DIR = os.environ.get("ZOTIFY_CONFIG_DIR", "")
 DOWNLOAD_QUALITY = os.environ.get("DOWNLOAD_QUALITY", "very_high")
 DOWNLOAD_FORMAT = os.environ.get("DOWNLOAD_FORMAT", "copy")
+BULK_WAIT_TIME = os.environ.get("BULK_WAIT_TIME", "30")
+DOWNLOAD_RATE_LIMIT = os.environ.get("DOWNLOAD_RATE_LIMIT", "160000")
+
+
+@app.on_event("startup")
+async def _start_queue_worker():
+    global _download_queue
+    _download_queue = asyncio.Queue()
+    asyncio.create_task(_queue_worker())
+
+
+async def _queue_worker():
+    while True:
+        task_id, url, task_dir = await _download_queue.get()
+        try:
+            await _run_download(task_id, url, task_dir)
+        except Exception as exc:
+            _tasks[task_id]["status"] = "failed"
+            _tasks[task_id]["error"] = str(exc)
+        finally:
+            _procs.pop(task_id, None)
+            _download_queue.task_done()
+
+
+async def _run_download(task_id: str, url: str, task_dir: str) -> None:
+    _tasks[task_id]["status"] = "downloading"
+    cmd = _build_zotify_cmd(url, task_dir)
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _procs[task_id] = proc
+    stdout, stderr = await proc.communicate()
+    audio = _find_audio_files(Path(task_dir))
+
+    if proc.returncode != 0 and not audio:
+        _tasks[task_id]["status"] = "failed"
+        _tasks[task_id]["error"] = stderr.decode(errors="replace")[:500]
+    else:
+        _tasks[task_id]["status"] = "completed"
+        _tasks[task_id]["files"] = [str(f) for f in audio]
 
 
 async def get_spotify_token() -> str:
@@ -246,45 +289,15 @@ async def start_download(req: DownloadRequest) -> dict:
     task_dir = DOWNLOADS_DIR / task_id
     task_dir.mkdir(parents=True, exist_ok=True)
 
-    cmd = _build_zotify_cmd(req.url, str(task_dir))
-
     _tasks[task_id] = {
-        "status": "downloading",
+        "status": "queued",
         "url": req.url,
         "task_dir": str(task_dir),
     }
 
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    _procs[task_id] = proc
-    asyncio.get_event_loop().create_task(_wait_download(task_id, proc))
+    await _download_queue.put((task_id, req.url, str(task_dir)))
 
-    return {"task_id": task_id, "status": "downloading"}
-
-
-async def _wait_download(task_id: str, proc: asyncio.subprocess.Process) -> None:
-    try:
-        stdout, stderr = await proc.communicate()
-        task_dir = Path(_tasks[task_id]["task_dir"])
-        audio = _find_audio_files(task_dir)
-
-        if proc.returncode != 0 and not audio:
-            _tasks[task_id]["status"] = "failed"
-            _tasks[task_id]["error"] = stderr.decode(errors="replace")[:500]
-        else:
-            _tasks[task_id]["status"] = "completed"
-            _tasks[task_id]["files"] = [str(f) for f in audio]
-    except asyncio.CancelledError:
-        proc.terminate()
-        _tasks[task_id]["status"] = "failed"
-    except Exception as exc:
-        _tasks[task_id]["status"] = "failed"
-        _tasks[task_id]["error"] = str(exc)
-    finally:
-        _procs.pop(task_id, None)
+    return {"task_id": task_id, "status": "queued"}
 
 
 @app.get("/status/{task_id}")
@@ -344,6 +357,8 @@ def _build_zotify_cmd(url: str, output_dir: str) -> list[str]:
         cmd.extend(["--download-format", DOWNLOAD_FORMAT])
     if ZOTIFY_CONFIG_DIR:
         cmd.extend(["--config-location", ZOTIFY_CONFIG_DIR])
+    cmd.extend(["--bulk-wait-time", BULK_WAIT_TIME])
+    cmd.extend(["--download-rate-limiter", DOWNLOAD_RATE_LIMIT])
     cmd.extend(["--print-downloads", "False", "--print-errors", "True"])
     return cmd
 
