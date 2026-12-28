@@ -19,7 +19,7 @@ import sys
 class Spotdl:
     def __init__(self, ctx):
         self.ctx = ctx
-        print(f"[spotdl] downloads_folder setting = {ctx.settings.get('downloads_folder')!r}", file=sys.stderr)
+        print(f"[spotdl] root_folder={ctx.settings.get('root_folder')!r} downloads_folder={ctx.settings.get('downloads_folder')!r}", file=sys.stderr)
         print(f"[spotdl] all settings = {dict(ctx.settings)}", file=sys.stderr)
 
     @property
@@ -36,7 +36,7 @@ class Spotdl:
 
     @property
     def downloads_folder(self) -> str:
-        return self.ctx.settings.get("downloads_folder") or "/downloads/spotdl"
+        return self.ctx.settings.get("root_folder") or self.ctx.settings.get("downloads_folder") or "/downloads/spotdl"
 
     def is_configured(self) -> bool:
         return bool(self.ctx.settings.get("sidecar_url"))

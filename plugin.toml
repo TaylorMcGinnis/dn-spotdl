@@ -23,7 +23,7 @@ label = "Spotdl sidecar URL"
 help = "URL of the spotdl sidecar service, e.g. http://spotdl-sidecar:5000"
 
 [[settings]]
-key = "downloads_folder"
+key = "root_folder"
 label = "Downloads folder"
 help = "Path where the sidecar writes downloaded files, as seen by DN. Default: /downloads/spotdl"
 
