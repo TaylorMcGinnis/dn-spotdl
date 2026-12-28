@@ -6,14 +6,12 @@ services:
     environment:
       - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID}
       - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET}
-      - ZOTIFY_CONFIG_DIR=/data/zotify-config
-      - DOWNLOAD_QUALITY=${DOWNLOAD_QUALITY:-very_high}
-      - DOWNLOAD_FORMAT=${DOWNLOAD_FORMAT:-copy}
+      - DOWNLOAD_FORMAT=${DOWNLOAD_FORMAT:-m4a}
+      - DOWNLOAD_BITRATE=${DOWNLOAD_BITRATE:-disable}
+      - DOWNLOAD_THREADS=${DOWNLOAD_THREADS:-1}
       - BULK_WAIT_TIME=${BULK_WAIT_TIME:-30}
-      - DOWNLOAD_RATE_LIMIT=${DOWNLOAD_RATE_LIMIT:-160000}
     volumes:
       - zotify-downloads:/data/downloads
-      - zotify-config:/data/zotify-config
     ports:
       - "5000:5000"   # optional: expose for debugging, remove in production
     networks:
@@ -37,7 +35,6 @@ services:
 
 volumes:
   zotify-downloads:
-  zotify-config:
 
 networks:
   droppedneedle:

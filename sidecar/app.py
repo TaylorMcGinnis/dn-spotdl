@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import os
+import re
 import shutil
 import time
 import uuid
@@ -55,17 +57,14 @@ class SearchResult(BaseModel):
     payload: str
 
 
-# ── Spotify auth ─────────────────────────────────────────────────────
-
-import os
+# ── Config ───────────────────────────────────────────────────────────
 
 SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
 SPOTIFY_CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
-ZOTIFY_CONFIG_DIR = os.environ.get("ZOTIFY_CONFIG_DIR", "")
-DOWNLOAD_QUALITY = os.environ.get("DOWNLOAD_QUALITY", "very_high")
-DOWNLOAD_FORMAT = os.environ.get("DOWNLOAD_FORMAT", "copy")
-BULK_WAIT_TIME = os.environ.get("BULK_WAIT_TIME", "30")
-DOWNLOAD_RATE_LIMIT = os.environ.get("DOWNLOAD_RATE_LIMIT", "160000")
+DOWNLOAD_FORMAT = os.environ.get("DOWNLOAD_FORMAT", "m4a")
+DOWNLOAD_BITRATE = os.environ.get("DOWNLOAD_BITRATE", "disable")
+DOWNLOAD_THREADS = os.environ.get("DOWNLOAD_THREADS", "1")
+BULK_WAIT_TIME = int(os.environ.get("BULK_WAIT_TIME", "30"))
 
 
 @app.on_event("startup")
@@ -86,11 +85,13 @@ async def _queue_worker():
         finally:
             _procs.pop(task_id, None)
             _download_queue.task_done()
+            if BULK_WAIT_TIME > 0:
+                await asyncio.sleep(BULK_WAIT_TIME)
 
 
 async def _run_download(task_id: str, url: str, task_dir: str) -> None:
     _tasks[task_id]["status"] = "downloading"
-    cmd = _build_zotify_cmd(url, task_dir)
+    cmd = _build_spotdl_cmd(url, task_dir)
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         stdout=asyncio.subprocess.PIPE,
@@ -107,6 +108,8 @@ async def _run_download(task_id: str, url: str, task_dir: str) -> None:
         _tasks[task_id]["status"] = "completed"
         _tasks[task_id]["files"] = [str(f) for f in audio]
 
+
+# ── Spotify auth (for search API) ───────────────────────────────────
 
 async def get_spotify_token() -> str:
     global _token, _token_expires
@@ -158,8 +161,8 @@ async def health():
     errors = []
     if not SPOTIFY_CLIENT_ID or not SPOTIFY_CLIENT_SECRET:
         errors.append("SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET not set")
-    if not shutil.which("zotify"):
-        errors.append("zotify not found on PATH")
+    if not shutil.which("spotdl"):
+        errors.append("spotdl not found on PATH")
     if not shutil.which("ffmpeg"):
         errors.append("ffmpeg not found on PATH")
     if errors:
@@ -349,19 +352,17 @@ async def cleanup(task_id: str) -> dict:
 
 # ── Helpers ──────────────────────────────────────────────────────────
 
-def _build_zotify_cmd(url: str, output_dir: str) -> list[str]:
-    cmd = ["zotify", url, "--root-path", output_dir, "--skip-existing", "True"]
-    if DOWNLOAD_QUALITY:
-        cmd.extend(["--download-quality", DOWNLOAD_QUALITY])
-    if DOWNLOAD_FORMAT and DOWNLOAD_FORMAT != "copy":
-        cmd.extend(["--download-format", DOWNLOAD_FORMAT])
-    if ZOTIFY_CONFIG_DIR:
-        cmd.extend(["--config-location", ZOTIFY_CONFIG_DIR])
-        cmd.extend(["--creds", ZOTIFY_CONFIG_DIR])
-        cmd.extend(["--api-creds", ZOTIFY_CONFIG_DIR])
-    cmd.extend(["--bulk-wait-time", BULK_WAIT_TIME])
-    cmd.extend(["--download-rate-limiter", DOWNLOAD_RATE_LIMIT])
-    cmd.extend(["--print-downloads", "False", "--print-errors", "True"])
+def _build_spotdl_cmd(url: str, output_dir: str) -> list[str]:
+    cmd = [
+        "spotdl", "download", url,
+        "--output", f"{output_dir}/{{artists}} - {{title}}.{{output-ext}}",
+        "--format", DOWNLOAD_FORMAT,
+        "--bitrate", DOWNLOAD_BITRATE,
+        "--threads", DOWNLOAD_THREADS,
+    ]
+    if SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET:
+        cmd.extend(["--client-id", SPOTIFY_CLIENT_ID])
+        cmd.extend(["--client-secret", SPOTIFY_CLIENT_SECRET])
     return cmd
 
 
@@ -375,8 +376,6 @@ def _find_audio_files(directory: Path) -> list[Path]:
         if f.is_file() and f.suffix.lower() in AUDIO_EXTENSIONS
     )
 
-
-import re
 
 def _normalize(s: str) -> str:
     return re.sub(r"[^\w\s]", "", s.lower()).strip()
