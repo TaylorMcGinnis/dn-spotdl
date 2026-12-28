@@ -1,0 +1,32 @@
+[plugin]
+name = "zotify"
+display_name = "Zotify (Spotify)"
+version = "1.0.0"
+api_version = 2
+entrypoint = "plugin:Zotify"
+capabilities = ["indexer", "download_client"]
+description = "Download source that searches and downloads from Spotify via a zotify sidecar service"
+author = "taylormcginnis"
+
+[[capability]]
+id = "download_client"
+source = "zotify"
+
+[[capability]]
+id = "indexer"
+target_source = "plugin:zotify"
+
+[[settings]]
+key = "sidecar_url"
+label = "Zotify sidecar URL"
+help = "URL of the zotify sidecar service, e.g. http://zotify-sidecar:5000"
+
+[[settings]]
+key = "quality_tier"
+label = "Quality tier"
+help = "Reported quality: lossless, mp3_320, mp3_256, mp3_192, low. Default: mp3_320"
+
+[[settings]]
+key = "max_results"
+label = "Max search results"
+help = "Maximum results per search (1-10). Default: 5"

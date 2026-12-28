@@ -1,0 +1,42 @@
+services:
+  zotify-sidecar:
+    build: ./sidecar
+    container_name: zotify-sidecar
+    restart: unless-stopped
+    environment:
+      - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID}
+      - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET}
+      - ZOTIFY_CONFIG_DIR=/data/zotify-config
+      - DOWNLOAD_QUALITY=${DOWNLOAD_QUALITY:-very_high}
+      - DOWNLOAD_FORMAT=${DOWNLOAD_FORMAT:-copy}
+    volumes:
+      - zotify-downloads:/data/downloads
+      - zotify-config:/data/zotify-config
+    ports:
+      - "5000:5000"   # optional: expose for debugging, remove in production
+    networks:
+      - droppedneedle
+
+  # If you already run DroppedNeedle separately, remove this service
+  # and just add the shared volume + network to your existing compose.
+  # This is here as a reference.
+  #
+  # droppedneedle:
+  #   image: droppedneedle/droppedneedle:latest
+  #   container_name: droppedneedle
+  #   restart: unless-stopped
+  #   volumes:
+  #     - dn-data:/data
+  #     - zotify-downloads:/data/downloads/zotify  # shared volume
+  #   ports:
+  #     - "8080:8080"
+  #   networks:
+  #     - droppedneedle
+
+volumes:
+  zotify-downloads:
+  zotify-config:
+
+networks:
+  droppedneedle:
+    external: true   # attach to your existing DN network; see README

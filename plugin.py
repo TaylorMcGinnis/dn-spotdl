@@ -1,0 +1,177 @@
+from __future__ import annotations
+
+import json
+
+try:
+    from droppedneedle_plugin import (
+        DownloadFailure,
+        DownloadMaterialization,
+        DownloadTaskStatus,
+        PluginSearchResult,
+        TaskHandle,
+    )
+except ImportError:
+    pass
+
+
+class Zotify:
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    @property
+    def _base_url(self) -> str:
+        return (self.ctx.settings.get("sidecar_url") or "http://zotify-sidecar:5000").rstrip("/")
+
+    @property
+    def client_name(self) -> str:
+        return "plugin:zotify"
+
+    @property
+    def indexer_name(self) -> str:
+        return "plugin:zotify"
+
+    def is_configured(self) -> bool:
+        return bool(self.ctx.settings.get("sidecar_url"))
+
+    async def health_check(self) -> None:
+        resp = await self.ctx.http.get(f"{self._base_url}/health")
+        data = json.loads(resp.body)
+        if "errors" in data:
+            raise RuntimeError(f"Sidecar unhealthy: {data['errors']}")
+
+    # ── Indexer ──────────────────────────────────────────────────────
+
+    async def search_album(
+        self,
+        artist_name: str,
+        album_title: str,
+        year: int | None = None,
+        track_count: int | None = None,
+        *,
+        release_group_mbid: str | None = None,
+        timeout: float = 30.0,
+    ) -> list:
+        max_results = int(self.ctx.settings.get("max_results") or 5)
+        body = json.dumps({
+            "artist_name": artist_name,
+            "album_title": album_title,
+            "year": year,
+            "track_count": track_count,
+            "max_results": max_results,
+        })
+
+        resp = await self.ctx.http.post(
+            f"{self._base_url}/search/album",
+            headers={"Content-Type": "application/json"},
+            body=body,
+        )
+        items = json.loads(resp.body)
+        if not isinstance(items, list):
+            return []
+
+        quality = self.ctx.settings.get("quality_tier", "mp3_320")
+        return [
+            PluginSearchResult(
+                title=item["title"],
+                size_bytes=item.get("size_bytes", 0),
+                score=item["score"],
+                quality_tier=quality,
+                files=[],
+                payload=item["payload"],
+            )
+            for item in items
+        ]
+
+    async def search_track(
+        self,
+        artist_name: str,
+        track_title: str,
+        album_title: str | None = None,
+        duration_seconds: float | None = None,
+        *,
+        timeout: float = 30.0,
+    ) -> list:
+        max_results = int(self.ctx.settings.get("max_results") or 5)
+        body = json.dumps({
+            "artist_name": artist_name,
+            "track_title": track_title,
+            "album_title": album_title,
+            "duration_seconds": duration_seconds,
+            "max_results": max_results,
+        })
+
+        resp = await self.ctx.http.post(
+            f"{self._base_url}/search/track",
+            headers={"Content-Type": "application/json"},
+            body=body,
+        )
+        items = json.loads(resp.body)
+        if not isinstance(items, list):
+            return []
+
+        quality = self.ctx.settings.get("quality_tier", "mp3_320")
+        return [
+            PluginSearchResult(
+                title=item["title"],
+                size_bytes=item.get("size_bytes", 0),
+                score=item["score"],
+                quality_tier=quality,
+                files=[],
+                payload=item["payload"],
+            )
+            for item in items
+        ]
+
+    # ── Download client ──────────────────────────────────────────────
+
+    async def enqueue(self, request) -> TaskHandle:
+        payload = json.loads(request.payload)
+        url = payload.get("track_url") or payload.get("album_url")
+        if not url:
+            raise DownloadFailure("No Spotify URL in payload", fault="source")
+
+        body = json.dumps({"url": url, "task_id": request.task_id})
+        resp = await self.ctx.http.post(
+            f"{self._base_url}/download",
+            headers={"Content-Type": "application/json"},
+            body=body,
+        )
+        data = json.loads(resp.body)
+        task_id = data["task_id"]
+
+        return TaskHandle(job_name=f"zotify-{task_id}", nzo_id=task_id)
+
+    async def get_status(self, handle: TaskHandle) -> DownloadTaskStatus:
+        task_id = handle.nzo_id
+        resp = await self.ctx.http.get(f"{self._base_url}/status/{task_id}")
+        data = json.loads(resp.body)
+        status = data.get("status", "failed")
+        if status not in ("queued", "downloading", "completed", "failed"):
+            status = "failed"
+        return DownloadTaskStatus(status=status)
+
+    async def inspect_materialization(self, handle: TaskHandle) -> DownloadMaterialization:
+        task_id = handle.nzo_id
+        resp = await self.ctx.http.get(f"{self._base_url}/files/{task_id}")
+        data = json.loads(resp.body)
+        return DownloadMaterialization(file_paths=data.get("files", []))
+
+    async def list_completed_files(self, handle: TaskHandle) -> list[str]:
+        mat = await self.inspect_materialization(handle)
+        return mat.file_paths
+
+    async def discard_client_artifacts(self, handle: TaskHandle) -> None:
+        task_id = handle.nzo_id
+        await self.ctx.http.delete(f"{self._base_url}/cleanup/{task_id}")
+
+    async def abort(self, handle: TaskHandle) -> None:
+        task_id = handle.nzo_id
+        await self.ctx.http.delete(f"{self._base_url}/download/{task_id}")
+
+    async def get_file_path(
+        self, handle: TaskHandle, remote_filename: str, size: int | None = None
+    ) -> str | None:
+        return None
+
+    def diagnose_downloads_mount(self) -> str | None:
+        return None
