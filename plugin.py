@@ -19,8 +19,15 @@ import sys
 class Spotdl:
     def __init__(self, ctx):
         self.ctx = ctx
-        print(f"[spotdl] root_folder={ctx.settings.get('root_folder')!r} downloads_folder={ctx.settings.get('downloads_folder')!r}", file=sys.stderr)
+        print(f"[spotdl] downloads_folder={ctx.settings.get('downloads_folder')!r}", file=sys.stderr)
         print(f"[spotdl] all settings = {dict(ctx.settings)}", file=sys.stderr)
+        print(f"[spotdl] ctx attrs = {[a for a in dir(ctx) if not a.startswith('_')]}", file=sys.stderr)
+        if hasattr(ctx, 'data_folder'):
+            print(f"[spotdl] data_folder = {ctx.data_folder!r}", file=sys.stderr)
+        if hasattr(ctx, 'data_dir'):
+            print(f"[spotdl] data_dir = {ctx.data_dir!r}", file=sys.stderr)
+        if hasattr(ctx, 'data_path'):
+            print(f"[spotdl] data_path = {ctx.data_path!r}", file=sys.stderr)
 
     @property
     def _base_url(self) -> str:
@@ -36,7 +43,7 @@ class Spotdl:
 
     @property
     def downloads_folder(self) -> str:
-        return self.ctx.settings.get("root_folder") or self.ctx.settings.get("downloads_folder") or "/downloads/spotdl"
+        return self.ctx.settings.get("downloads_folder") or "/downloads/spotdl"
 
     def is_configured(self) -> bool:
         return bool(self.ctx.settings.get("sidecar_url"))
