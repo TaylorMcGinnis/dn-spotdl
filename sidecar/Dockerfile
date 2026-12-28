@@ -7,7 +7,7 @@ RUN apt-get update && \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir setuptools -r requirements.txt
 
 RUN spotdl --download-ffmpeg || true
 RUN spotdl --download-deno || true
