@@ -1,5 +1,4 @@
-fastapi==0.115.*
-uvicorn[standard]==0.34.*
-httpx==0.28.*
+uvicorn[standard]
+httpx
 setuptools
 spotdl>=4.2
