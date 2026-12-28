@@ -35,7 +35,7 @@ class Zotify:
 
     async def health_check(self) -> None:
         resp = await self.ctx.http.get(f"{self._base_url}/health")
-        data = json.loads(resp.body)
+        data = resp.json()
         if "errors" in data:
             raise RuntimeError(f"Sidecar unhealthy: {data['errors']}")
 
@@ -63,9 +63,9 @@ class Zotify:
         resp = await self.ctx.http.post(
             f"{self._base_url}/search/album",
             headers={"Content-Type": "application/json"},
-            body=body,
+            content=body.encode() if isinstance(body, str) else body,
         )
-        items = json.loads(resp.body)
+        items = resp.json()
         if not isinstance(items, list):
             return []
 
@@ -103,9 +103,9 @@ class Zotify:
         resp = await self.ctx.http.post(
             f"{self._base_url}/search/track",
             headers={"Content-Type": "application/json"},
-            body=body,
+            content=body.encode() if isinstance(body, str) else body,
         )
-        items = json.loads(resp.body)
+        items = resp.json()
         if not isinstance(items, list):
             return []
 
@@ -134,9 +134,9 @@ class Zotify:
         resp = await self.ctx.http.post(
             f"{self._base_url}/download",
             headers={"Content-Type": "application/json"},
-            body=body,
+            content=body.encode() if isinstance(body, str) else body,
         )
-        data = json.loads(resp.body)
+        data = resp.json()
         task_id = data["task_id"]
 
         return TaskHandle(job_name=f"zotify-{task_id}", nzo_id=task_id)
@@ -144,7 +144,7 @@ class Zotify:
     async def get_status(self, handle: TaskHandle) -> DownloadTaskStatus:
         task_id = handle.nzo_id
         resp = await self.ctx.http.get(f"{self._base_url}/status/{task_id}")
-        data = json.loads(resp.body)
+        data = resp.json()
         status = data.get("status", "failed")
         if status == "queued":
             status = "downloading"
@@ -155,7 +155,7 @@ class Zotify:
     async def inspect_materialization(self, handle: TaskHandle) -> DownloadMaterialization:
         task_id = handle.nzo_id
         resp = await self.ctx.http.get(f"{self._base_url}/files/{task_id}")
-        data = json.loads(resp.body)
+        data = resp.json()
         return DownloadMaterialization(file_paths=data.get("files", []))
 
     async def list_completed_files(self, handle: TaskHandle) -> list[str]:
