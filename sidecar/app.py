@@ -353,9 +353,10 @@ async def cleanup(task_id: str) -> dict:
 # ── Helpers ──────────────────────────────────────────────────────────
 
 def _build_spotdl_cmd(url: str, output_dir: str) -> list[str]:
+    output_template = output_dir + "/{artists} - {title}.{output-ext}"
     cmd = [
         "spotdl", "download", url,
-        "--output", f"{output_dir}/{{artists}} - {{title}}.{{output-ext}}",
+        "--output", output_template,
         "--format", DOWNLOAD_FORMAT,
         "--bitrate", DOWNLOAD_BITRATE,
         "--threads", DOWNLOAD_THREADS,
