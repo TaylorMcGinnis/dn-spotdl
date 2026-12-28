@@ -1,7 +1,7 @@
 services:
-  zotify-sidecar:
+  spotdl-sidecar:
     build: ./sidecar
-    container_name: zotify-sidecar
+    container_name: spotdl-sidecar
     restart: unless-stopped
     environment:
       - SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID}
@@ -11,31 +11,15 @@ services:
       - DOWNLOAD_THREADS=${DOWNLOAD_THREADS:-1}
       - BULK_WAIT_TIME=${BULK_WAIT_TIME:-30}
     volumes:
-      - zotify-downloads:/data/downloads
+      - spotdl-downloads:/data/downloads
     ports:
-      - "5000:5000"   # optional: expose for debugging, remove in production
+      - "5000:5000"
     networks:
       - droppedneedle
 
-  # If you already run DroppedNeedle separately, remove this service
-  # and just add the shared volume + network to your existing compose.
-  # This is here as a reference.
-  #
-  # droppedneedle:
-  #   image: droppedneedle/droppedneedle:latest
-  #   container_name: droppedneedle
-  #   restart: unless-stopped
-  #   volumes:
-  #     - dn-data:/data
-  #     - zotify-downloads:/data/downloads/zotify  # shared volume
-  #   ports:
-  #     - "8080:8080"
-  #   networks:
-  #     - droppedneedle
-
 volumes:
-  zotify-downloads:
+  spotdl-downloads:
 
 networks:
   droppedneedle:
-    external: true   # attach to your existing DN network; see README
+    external: true

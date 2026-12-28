@@ -15,7 +15,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-app = FastAPI(title="zotify-sidecar")
+app = FastAPI(title="spotdl-sidecar")
 
 DOWNLOADS_DIR = Path(os.environ.get("DOWNLOADS_DIR", "/data/downloads"))
 DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
