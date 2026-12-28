@@ -11,6 +11,7 @@ author = "taylormcginnis"
 [[capability]]
 id = "download_client"
 source = "spotdl"
+downloads_folder_setting = "downloads_folder"
 
 [[capability]]
 id = "indexer"
