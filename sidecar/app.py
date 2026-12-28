@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 app = FastAPI(title="zotify-sidecar")
 
-DOWNLOADS_DIR = Path("/data/downloads")
+DOWNLOADS_DIR = Path(os.environ.get("DOWNLOADS_DIR", "/data/downloads"))
 DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 _token: str | None = None
