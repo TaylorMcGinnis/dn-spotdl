@@ -14,21 +14,25 @@ except ImportError:
     pass
 
 
-class Zotify:
+class Spotdl:
     def __init__(self, ctx):
         self.ctx = ctx
 
     @property
     def _base_url(self) -> str:
-        return (self.ctx.settings.get("sidecar_url") or "http://zotify-sidecar:5000").rstrip("/")
+        return (self.ctx.settings.get("sidecar_url") or "http://spotdl-sidecar:5000").rstrip("/")
 
     @property
     def client_name(self) -> str:
-        return "plugin:zotify"
+        return "plugin:spotdl"
 
     @property
     def indexer_name(self) -> str:
-        return "plugin:zotify"
+        return "plugin:spotdl"
+
+    @property
+    def downloads_folder(self) -> str:
+        return self.ctx.settings.get("downloads_folder") or "/downloads/spotdl"
 
     def is_configured(self) -> bool:
         return bool(self.ctx.settings.get("sidecar_url"))
@@ -139,7 +143,7 @@ class Zotify:
         data = resp.json()
         task_id = data["task_id"]
 
-        return TaskHandle(job_name=f"zotify-{task_id}", nzo_id=task_id)
+        return TaskHandle(job_name=f"spotdl-{task_id}", nzo_id=task_id)
 
     async def get_status(self, handle: TaskHandle) -> DownloadTaskStatus:
         task_id = handle.nzo_id
